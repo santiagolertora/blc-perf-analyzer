@@ -63,8 +63,5 @@ Thumbs.db
 *.code-workspace
 
 # Internal documentation (keep private)
-RETOMAR.md
-DECISION_GITHUB.md
-IMPLEMENTATION_SUMMARY.md
-prd.md
+internal-docs/
 
