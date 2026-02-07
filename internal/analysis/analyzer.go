@@ -11,6 +11,7 @@ import (
 
 	"github.com/santiagolertora/blc-perf-analyzer/internal/heatmap"
 	"github.com/santiagolertora/blc-perf-analyzer/internal/parser"
+	"github.com/santiagolertora/blc-perf-analyzer/internal/symbols"
 )
 
 // AnalysisResult contains the analysis results
@@ -179,8 +180,9 @@ func generateSummary(perfDataPath, outputDir, processName string, pid int, durat
 		return fmt.Errorf("error saving summary: %v", err)
 	}
 
-	// Save human-readable summary
-	summaryText := generateSummaryText(summary, stats.TopFunctions)
+	// Save human-readable summary with symbol analysis
+	distro := detectDistro()
+	summaryText := generateSummaryText(summary, stats.TopFunctions, distro)
 	summaryTextPath := filepath.Join(outputDir, "summary.txt")
 	if err := os.WriteFile(summaryTextPath, []byte(summaryText), 0644); err != nil {
 		return fmt.Errorf("error saving summary text: %v", err)
@@ -344,7 +346,7 @@ func parsePerfScriptData(perfDataPath string) ([]*parser.Sample, error) {
 	return samples, nil
 }
 
-func generateSummaryText(summary SummaryStats, topFunctions []FunctionStats) string {
+func generateSummaryText(summary SummaryStats, topFunctions []FunctionStats, distro string) string {
 	var text strings.Builder
 
 	text.WriteString("Performance Analysis Summary\n")
@@ -360,32 +362,41 @@ func generateSummaryText(summary SummaryStats, topFunctions []FunctionStats) str
 	text.WriteString(fmt.Sprintf("- Unknown: %.2f%%\n\n", summary.UnknownPercent))
 
 	text.WriteString("Top Functions:\n")
-	unknownCount := 0
 	for i, fn := range topFunctions {
-		if i >= 10 { // Show only top 10
+		if i >= 10 {
 			break
 		}
 		text.WriteString(fmt.Sprintf("%d. %s (%.2f%%)\n", i+1, fn.Name, fn.Percentage))
-		if fn.Name == "[unknown]" || strings.Contains(fn.Name, "unknown") {
-			unknownCount++
+	}
+
+	// Use symbols package for intelligent recommendations
+	if summary.UnknownPercent > 30.0 {
+		symbolStatus := symbols.AnalyzeSymbols(summary.UnknownPercent, summary.ProcessName, distro)
+		if symbolStatus.HasIssue {
+			text.WriteString("\nSymbol Resolution:\n")
+			for _, rec := range symbolStatus.Recommendations {
+				text.WriteString(rec + "\n")
+			}
 		}
 	}
 
-	// Add recommendations if many unknowns
-	if len(topFunctions) > 0 && topFunctions[0].Name == "[unknown]" && topFunctions[0].Percentage > 50 {
-		text.WriteString("\n⚠️  High percentage of [unknown] symbols detected!\n")
-		text.WriteString("\nPossible causes:\n")
-		text.WriteString("  • Binary is stripped (compiled without debug symbols)\n")
-		text.WriteString("  • Missing debug packages\n")
-		text.WriteString("  • Compiler optimizations (inlined functions)\n")
-		text.WriteString("\nRecommendations:\n")
-		text.WriteString("  1. Install debug symbols for the process:\n")
-		text.WriteString("     Ubuntu/Debian: apt install <package>-dbg or <package>-dbgsym\n")
-		text.WriteString("     RHEL/CentOS:   yum install <package>-debuginfo\n")
-		text.WriteString("  2. Check if binary is stripped: file /path/to/binary\n")
-		text.WriteString("  3. For ScyllaDB: Install scylla-debuginfo package\n")
-		text.WriteString("  4. Recompile with -g flag if source is available\n")
+	return text.String()
+}
+
+// detectDistro attempts to detect the Linux distribution
+func detectDistro() string {
+	// Try /etc/os-release
+	data, err := os.ReadFile("/etc/os-release")
+	if err != nil {
+		return "unknown"
 	}
 
-	return text.String()
+	lines := strings.Split(string(data), "\n")
+	for _, line := range lines {
+		if strings.HasPrefix(line, "ID=") {
+			return strings.Trim(strings.TrimPrefix(line, "ID="), "\"")
+		}
+	}
+
+	return "unknown"
 }

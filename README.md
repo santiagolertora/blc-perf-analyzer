@@ -139,10 +139,14 @@ go install github.com/santiagolertora/blc-perf-analyzer/cmd/blc-perf-analyzer@la
 ### Basic Syntax
 
 ```bash
-blc-perf-analyzer --process <name> [flags]
-# or
-blc-perf-analyzer --pid <number> [flags]
+blc-perf-analyzer [command] [flags]
 ```
+
+### Commands
+
+- `blc-perf-analyzer` - Capture and analyze CPU profile
+- `blc-perf-analyzer compare <before> <after>` - Compare two profiling runs
+- `blc-perf-analyzer doctor` - Check system configuration and permissions
 
 ### Flags
 
@@ -359,19 +363,23 @@ Contributions are welcome! Please follow these guidelines:
 
 ### Known Issues
 
-- Requires root/sudo for capture
 - Linux-only (no macOS/Windows support)
 - Large captures (>1GB) may be slow to parse
 
 ### Roadmap
 
-- [ ] Web UI mode (`--web`) for live viewing
-- [ ] Comparative analysis between two captures
-- [ ] Docker/container-aware filtering
-- [ ] Prometheus/InfluxDB integration
-- [ ] Database-specific profiles (MariaDB/PostgreSQL/MongoDB)
-- [ ] Off-CPU analysis support
-- [ ] Multi-process capture
+#### Completed (Phase 1)
+- [x] Delayed profiling with warm-up exclusion
+- [x] Compare mode for regression detection
+- [x] Non-root execution with CAP_PERFMON
+- [x] Enhanced symbol resolution guidance
+- [x] Structured exit codes for automation
+
+#### Planned
+- Database-specific profiles (MariaDB, PostgreSQL, MySQL, ScyllaDB)
+- Container/Docker awareness
+- Monitoring integration (Prometheus/Grafana)
+- Advanced trigger mechanisms
 
 ---
 
