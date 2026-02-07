@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	
+	"github.com/santiagolertora/blc-perf-analyzer/internal/capabilities"
 )
 
 // SystemInfo contiene la información del sistema detectada
@@ -67,17 +69,33 @@ func DetectSystem() (*SystemInfo, error) {
 	return info, nil
 }
 
-// CheckPermissions verifica los permisos necesarios para perf
+// CheckPermissions validates system permissions for profiling
+// Uses capability checking for better error messages
 func CheckPermissions() error {
-	// Verificar perf_event_paranoid
-	contents, err := ioutil.ReadFile("/proc/sys/kernel/perf_event_paranoid")
+	status, err := capabilities.Check()
 	if err != nil {
-		return fmt.Errorf("could not read /proc/sys/kernel/perf_event_paranoid: %v", err)
+		// Fallback to basic check if capability checking fails
+		contents, readErr := ioutil.ReadFile("/proc/sys/kernel/perf_event_paranoid")
+		if readErr != nil {
+			return fmt.Errorf("could not check permissions: %v", readErr)
+		}
+		value := strings.TrimSpace(string(contents))
+		if value != "-1" && value != "0" && value != "1" {
+			return fmt.Errorf("system restricts performance monitoring (perf_event_paranoid=%s)\nRun: sudo sysctl -w kernel.perf_event_paranoid=1", value)
+		}
+		return nil
 	}
-	value := strings.TrimSpace(string(contents))
-	if value != "-1" && value != "0" && value != "1" {
-		return fmt.Errorf("Your system restricts performance monitoring (perf_event_paranoid=%s).\nTo allow perf, run: sudo sysctl -w kernel.perf_event_paranoid=1\nFor more info: https://www.kernel.org/doc/html/latest/admin-guide/perf-security.html", value)
+	
+	if !status.CanProfile() {
+		msg := "Insufficient permissions for profiling\n\n"
+		steps := status.GetRemediationSteps()
+		for _, step := range steps {
+			msg += step + "\n"
+		}
+		msg += "\nFor detailed system check, run: blc-perf-analyzer doctor"
+		return fmt.Errorf(msg)
 	}
+	
 	return nil
 }
 
