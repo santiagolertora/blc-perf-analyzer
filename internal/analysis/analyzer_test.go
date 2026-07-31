@@ -1,8 +1,11 @@
 package analysis
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/santiagolertora/blc-perf-analyzer/internal/analysis/assets"
 	"github.com/santiagolertora/blc-perf-analyzer/internal/parser"
 )
 
@@ -245,6 +248,75 @@ process 1234 [000] 124.456: cpu-clock:
 	// This is a basic check that something was generated
 	if len(output) < 10 {
 		t.Error("processPerfOutput generated suspiciously short output")
+	}
+}
+
+func TestFlamegraphPlEmbedded(t *testing.T) {
+	if len(assets.FlamegraphPl) == 0 {
+		t.Fatal("embedded flamegraph.pl is empty")
+	}
+	// Perl shebang must be present as a basic sanity check.
+	if string(assets.FlamegraphPl[:2]) != "#!" {
+		t.Error("embedded flamegraph.pl does not start with shebang (#!)")
+	}
+}
+
+func TestResolveFlamegraphPl_ExtractsEmbedded(t *testing.T) {
+	dir := t.TempDir()
+
+	// Ensure flamegraph.pl is NOT on PATH for this test.
+	orig := os.Getenv("PATH")
+	t.Setenv("PATH", "")
+	defer os.Setenv("PATH", orig)
+
+	path, err := resolveFlamegraphPl(dir)
+	if err != nil {
+		t.Fatalf("resolveFlamegraphPl error: %v", err)
+	}
+
+	expected := filepath.Join(dir, "flamegraph.pl")
+	if path != expected {
+		t.Errorf("path = %q, want %q", path, expected)
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("extracted file does not exist: %v", err)
+	}
+	if info.Size() == 0 {
+		t.Error("extracted flamegraph.pl is empty")
+	}
+	if info.Mode()&0o111 == 0 {
+		t.Error("extracted flamegraph.pl is not executable")
+	}
+}
+
+func TestResolveFlamegraphPl_ReusesExtracted(t *testing.T) {
+	dir := t.TempDir()
+
+	orig := os.Getenv("PATH")
+	t.Setenv("PATH", "")
+	defer os.Setenv("PATH", orig)
+
+	// First call extracts the file.
+	p1, err := resolveFlamegraphPl(dir)
+	if err != nil {
+		t.Fatalf("first call error: %v", err)
+	}
+	info1, _ := os.Stat(p1)
+
+	// Second call must return the same path without re-writing.
+	p2, err := resolveFlamegraphPl(dir)
+	if err != nil {
+		t.Fatalf("second call error: %v", err)
+	}
+	info2, _ := os.Stat(p2)
+
+	if p1 != p2 {
+		t.Errorf("second call returned different path: %q vs %q", p1, p2)
+	}
+	if info1.ModTime() != info2.ModTime() {
+		t.Error("file was re-written on second call")
 	}
 }
 
