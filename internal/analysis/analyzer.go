@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/santiagolertora/blc-perf-analyzer/internal/analysis/assets"
 	"github.com/santiagolertora/blc-perf-analyzer/internal/heatmap"
 	"github.com/santiagolertora/blc-perf-analyzer/internal/parser"
 )
@@ -94,16 +95,11 @@ func generateFlamegraph(perfDataPath, outputDir string) error {
 		return fmt.Errorf("error writing folded stacks: %v", err)
 	}
 
-	// Check if flamegraph.pl is available
-	fmt.Println("Checking for flamegraph.pl...")
-	flamegraphPath, err := exec.LookPath("flamegraph.pl")
+	// Resolve flamegraph.pl: prefer system-installed copy, fall back to the
+	// bundled version embedded in the binary (no network access required).
+	flamegraphPath, err := resolveFlamegraphPl(outputDir)
 	if err != nil {
-		fmt.Println("flamegraph.pl not found, downloading...")
-		// Try to download flamegraph.pl
-		if err := downloadFlamegraph(outputDir); err != nil {
-			return fmt.Errorf("error downloading flamegraph.pl: %v", err)
-		}
-		flamegraphPath = filepath.Join(outputDir, "flamegraph.pl")
+		return fmt.Errorf("error resolving flamegraph.pl: %v", err)
 	}
 
 	// Generate the flamegraph
@@ -189,20 +185,25 @@ func generateSummary(perfDataPath, outputDir, processName string, pid int, durat
 	return nil
 }
 
-func downloadFlamegraph(outputDir string) error {
-	// Download flamegraph.pl from GitHub
-	cmd := exec.Command("curl", "-L", "https://raw.githubusercontent.com/brendangregg/FlameGraph/master/flamegraph.pl", "-o", filepath.Join(outputDir, "flamegraph.pl"))
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("error downloading flamegraph.pl: %v", err)
+// resolveFlamegraphPl returns the path to a usable flamegraph.pl executable.
+// It checks the system PATH first; if not found it extracts the bundled copy
+// to outputDir and marks it executable. No network access is ever attempted.
+func resolveFlamegraphPl(outputDir string) (string, error) {
+	if p, err := exec.LookPath("flamegraph.pl"); err == nil {
+		return p, nil
 	}
 
-	// Make it executable
-	cmd = exec.Command("chmod", "+x", filepath.Join(outputDir, "flamegraph.pl"))
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("error making flamegraph.pl executable: %v", err)
+	extracted := filepath.Join(outputDir, "flamegraph.pl")
+
+	// Re-use an already-extracted copy within the same output dir.
+	if _, err := os.Stat(extracted); err == nil {
+		return extracted, nil
 	}
 
-	return nil
+	if err := os.WriteFile(extracted, assets.FlamegraphPl, 0o755); err != nil {
+		return "", fmt.Errorf("extract bundled flamegraph.pl: %w", err)
+	}
+	return extracted, nil
 }
 
 func processPerfOutput(output string) string {
