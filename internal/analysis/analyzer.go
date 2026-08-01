@@ -12,13 +12,15 @@ import (
 	"github.com/santiagolertora/blc-perf-analyzer/internal/analysis/assets"
 	"github.com/santiagolertora/blc-perf-analyzer/internal/heatmap"
 	"github.com/santiagolertora/blc-perf-analyzer/internal/parser"
+	"github.com/santiagolertora/blc-perf-analyzer/internal/seastar"
 	"github.com/santiagolertora/blc-perf-analyzer/internal/symbols"
 )
 
 // AnalysisResult contains the analysis results
 type AnalysisResult struct {
-	TopFunctions []FunctionStats `json:"top_functions"`
-	Summary      SummaryStats    `json:"summary"`
+	TopFunctions    []FunctionStats       `json:"top_functions"`
+	Summary         SummaryStats          `json:"summary"`
+	SeastarAnalysis *seastar.Analysis     `json:"seastar_analysis,omitempty"`
 }
 
 // FunctionStats contains statistics for a single function
@@ -154,6 +156,14 @@ func generateSummary(perfDataPath, outputDir, processName string, pid int, durat
 	// Parse the report using both old and new methods
 	stats := parsePerfReport(string(output), samples)
 
+	// Run Seastar/ScyllaDB-specific analysis when the sample set looks like
+	// it came from a Seastar process. The result is omitted (nil) for
+	// non-Seastar workloads so the JSON field is absent.
+	var seastarResult *seastar.Analysis
+	if sa := seastar.Analyse(samples); sa.IsSeastar {
+		seastarResult = &sa
+	}
+
 	// Create summary
 	summary := SummaryStats{
 		TotalSamples:    stats.Summary.TotalSamples,
@@ -182,6 +192,20 @@ func generateSummary(perfDataPath, outputDir, processName string, pid int, durat
 	summaryTextPath := filepath.Join(outputDir, "summary.txt")
 	if err := os.WriteFile(summaryTextPath, []byte(summaryText), 0644); err != nil {
 		return fmt.Errorf("error saving summary text: %v", err)
+	}
+
+	// Save the full structured result for downstream consumers (GUI, import).
+	result := &AnalysisResult{
+		TopFunctions:    stats.TopFunctions,
+		Summary:         summary,
+		SeastarAnalysis: seastarResult,
+	}
+	analysisJSON, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return fmt.Errorf("error marshaling analysis result: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(outputDir, "analysis.json"), analysisJSON, 0644); err != nil {
+		return fmt.Errorf("error saving analysis.json: %v", err)
 	}
 
 	return nil

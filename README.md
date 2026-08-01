@@ -3,7 +3,7 @@
 <div align="center">
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-![Go Version](https://img.shields.io/badge/go-%3E%3D1.19-00ADD8.svg)
+![Go Version](https://img.shields.io/badge/go-%3E%3D1.21-00ADD8.svg)
 ![Platform](https://img.shields.io/badge/platform-Linux-lightgrey.svg)
 
 **Enterprise-grade CPU performance analysis tool for Linux systems**
@@ -23,10 +23,11 @@ BLC Perf Analyzer is an open-source tool written in Go that automates the comple
 ### When to Use It
 
 - **Production Issues**: Troubleshooting high CPU usage in production or staging environments
-- **Database Tuning**: Performance analysis of databases (MariaDB, PostgreSQL, MySQL)
+- **Database Tuning**: Performance analysis of databases (MariaDB, PostgreSQL, MySQL, ScyllaDB)
 - **Bottleneck Detection**: Quickly identifying userland vs. kernel bottlenecks
 - **Performance Reports**: Generating flamegraphs and heatmaps for visualization
 - **Real-time Analysis**: Understanding process behavior under load without manual perf scripting
+- **ScyllaDB / Seastar Workloads**: Automatic subsystem breakdown (reactor, compaction, CQL, I/O, networking), shard imbalance detection, and reactor stall risk analysis
 
 ### Target Users
 
@@ -51,12 +52,13 @@ BLC Perf Analyzer is an open-source tool written in Go that automates the comple
 
 ### Advanced Analysis
 
-- **Flamegraph Generation**: Interactive SVG flamegraphs using Brendan Gregg's scripts
+- **Flamegraph Generation**: Interactive SVG flamegraphs using Brendan Gregg's script — bundled in the binary, no internet access or curl required
 - **Temporal Heatmaps**: See CPU usage patterns evolve over time
 - **Automatic Classification**: Categorizes functions as kernel/userland/libc/pthread/mysql
 - **Pattern Detection**: Identifies lock contention, syscall storms, and CPU spikes
 - **Interactive Visualizations**: HTML-based heatmaps with Plotly.js
 - **Statistical Analysis**: Top functions, time distribution, thread activity
+- **ScyllaDB / Seastar Analysis**: Per-subsystem CPU breakdown, per-shard distribution, reactor stall risk, and compaction contention warnings — automatic detection, zero configuration
 
 ### Output Formats
 
@@ -110,7 +112,7 @@ blc-perf-analyzer --help
 
 **Prerequisites:**
 - OS: Linux (any distribution)
-- Go: 1.19 or higher
+- Go: 1.21 or higher
 
 ```bash
 # Clone the repository
@@ -130,7 +132,7 @@ sudo make install
 go install github.com/santiagolertora/blc-perf-analyzer/cmd/blc-perf-analyzer@latest
 ```
 
-**Note:** Root/sudo is required for perf capture operations.
+**Note:** Root/sudo is required for perf capture operations. See [CAP_PERFMON](#cap_perfmon) below for non-root profiling.
 
 ---
 
@@ -232,7 +234,7 @@ sudo blc-perf-analyzer \
 
 **Tested in production environments:**
 - **MariaDB**: 740,652 samples captured, 3 anomalies detected
-- **ScyllaDB**: 22,725 samples captured, kernel/userland distribution analyzed
+- **ScyllaDB**: subsystem breakdown showing compaction at 31% competing with CQL traffic
 - **Demo workload**: 951,087 samples captured, 5 distinct patterns identified
 
 **Output includes:**
@@ -240,6 +242,7 @@ sudo blc-perf-analyzer \
 - SVG flamegraphs
 - JSON data for integration
 - Text summaries with recommendations
+- ScyllaDB / Seastar analysis in `analysis.json` when applicable
 
 **[See detailed examples with screenshots →](docs/EXAMPLES.md)**
 
@@ -294,6 +297,37 @@ Automatically detects:
 }
 ```
 
+### Analysis JSON (`analysis.json`)
+
+The full structured result written after every capture. For Seastar/ScyllaDB
+processes the `seastar_analysis` field is populated automatically:
+
+```json
+{
+  "top_functions": [...],
+  "summary": { ... },
+  "seastar_analysis": {
+    "is_seastar": true,
+    "subsystems": [
+      { "label": "compaction", "samples": 3100, "percentage": 31.0 },
+      { "label": "cql",        "samples": 2800, "percentage": 28.0 },
+      { "label": "reactor",    "samples": 2100, "percentage": 21.0 },
+      { "label": "io",         "samples": 1200, "percentage": 12.0 }
+    ],
+    "shards": [
+      { "shard_id": 0, "samples": 5100, "percentage": 51.0 },
+      { "shard_id": 1, "samples": 4900, "percentage": 49.0 }
+    ],
+    "shard_imbalance_risk": false,
+    "imbalance_ratio": 1.04,
+    "reactor": { "io_percent": 36.4, "stall_risk": true },
+    "warnings": [
+      "compaction consuming 31.0% of CPU; foreground query latency may be affected"
+    ]
+  }
+}
+```
+
 ### Interactive Heatmap
 
 The HTML heatmap includes:
@@ -305,7 +339,7 @@ The HTML heatmap includes:
 
 ---
 
-## 🔧 Advanced Configuration
+## Advanced Configuration
 
 ### Adjusting Kernel Permissions
 
@@ -332,29 +366,46 @@ For advanced users who want to modify perf parameters, edit:
 internal/capture/capture.go
 ```
 
+### CAP_PERFMON
+
+On Linux 5.8+, perf profiling can be granted to a specific binary without
+making the system-wide `perf_event_paranoid` setting permissive:
+
+```bash
+sudo setcap cap_perfmon+ep /usr/local/bin/blc-perf-analyzer
+blc-perf-analyzer --process scylla --duration 60 --generate-flamegraph
+```
+
+This allows non-root users or containers to profile without `sudo`.
+
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 ```
 blc-perf-analyzer/
-├── cmd/blc-perf-analyzer/     # Main entry point
-│   └── main.go
+├── cmd/blc-perf-analyzer/        # CLI entry point and subcommands
+│   ├── main.go
+│   ├── compare.go
+│   ├── doctor.go
+│   └── errors.go
 ├── internal/
-│   ├── analysis/              # Report generation
-│   │   └── analyzer.go
-│   ├── capture/               # Perf execution
-│   │   └── capture.go
-│   ├── detector/              # System detection
-│   │   └── detector.go
-│   ├── heatmap/               # Heatmap generation
-│   │   ├── generator.go
-│   │   └── generator_test.go
-│   ├── parser/                # Perf script parser
-│   │   ├── perfscript.go
-│   │   └── perfscript_test.go
-│   └── process/               # Process utilities
-│       └── process.go
+│   ├── analysis/                 # Report generation and structured output
+│   │   ├── analyzer.go
+│   │   ├── analyzer_test.go
+│   │   └── assets/               # Bundled flamegraph.pl (embedded at build time)
+│   │       └── flamegraph.pl
+│   ├── capture/                  # perf execution and data collection
+│   ├── capabilities/             # CAP_PERFMON detection and setup
+│   ├── compare/                  # Session comparison and regression detection
+│   ├── detector/                 # OS / perf installation detection
+│   ├── heatmap/                  # Temporal heatmap generation
+│   ├── parser/                   # perf script output parser
+│   ├── process/                  # Process lookup utilities
+│   ├── seastar/                  # ScyllaDB / Seastar-specific analysis
+│   │   ├── classify.go
+│   │   └── analyse.go
+│   └── symbols/                  # Symbol resolution
 ├── go.mod
 ├── go.sum
 ├── README.md
@@ -364,7 +415,7 @@ blc-perf-analyzer/
 
 ---
 
-## 🧪 Testing
+## Testing
 
 Run the test suite:
 
@@ -452,7 +503,7 @@ If you find this tool useful, consider supporting its development:
 - **Ethereum (ETH):** `0x4C8B03bB1AE1924Ab0c68fe91efe0353295140A5`
 - **Solana (SOL):** `6aSFvGDtLnFijEprzJCjvXJXCk6D6Mwy7i9pfLMATBwv`
 
-Your support helps maintain and improve this tool. Thank you! 🙏
+Your support helps maintain and improve this tool. Thank you!
 
 ---
 
