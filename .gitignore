@@ -67,6 +67,9 @@ Thumbs.db
 *.wip
 .scratch/
 
+# Internal documentation (keep private)
+internal-docs/
+
 # Local development environment
 .env.local
 .cache/

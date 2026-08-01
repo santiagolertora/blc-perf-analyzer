@@ -7,18 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
+### Added (Phase 1 Completion)
+
+#### Delayed Profiling
 - **Delayed profiling start** (`--delay-start`) for excluding warm-up periods in benchmarks
 - **Profile window** (`--profile-window`) as explicit alternative to `--duration`
 - **Quiet mode** (`--quiet` / `-q`) for minimal output in automated scenarios
 - **Custom output directory** (`--output-dir`) for explicit result path control
 - **Process liveness checking** during delay period to detect early termination
-- **Enhanced help documentation** with organized flag categories
+
+#### Compare Mode
+- **Performance comparison** between two profiling runs
+- **Regression detection** with automatic change status (improved/regressed/stable)
+- **Multiple output formats** (text and JSON)
+- **Function-level analysis** showing new/removed/changed functions
+- **Metric tracking** for samples, userland, and kernel percentages
+
+#### Non-root Profiling
+- **CAP_PERFMON support** for safer profiling without root
+- **Doctor command** for system configuration checks
+- **Automated remediation** steps for permission issues
+- **Distribution-specific** guidance for setup
+
+#### Symbol Resolution
+- **Intelligent symbol analysis** with unknown percentage detection
+- **Distribution-aware recommendations** for debug symbol packages
+- **Process-specific guidance** for common applications (MariaDB, nginx, PostgreSQL)
+- **Enhanced summary output** with actionable remediation steps
+
+#### Automation Enhancements
+- **Structured exit codes** (0=success, 2=config, 3=not found, 4=permission, 5=capture, 6=analysis)
+- **Error classification** for CI/CD integration
+- **Improved error messages** with specific exit codes
 
 ### Changed
 - Improved CLI flag organization (target, timing, output, analysis)
 - Better output messages with capture progress indicators
 - Refactored capture logic to support delayed start workflow
+- Enhanced summary.txt generation with distribution detection
 
 ## [1.0.0] - 2024-12-16
 

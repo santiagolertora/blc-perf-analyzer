@@ -139,10 +139,14 @@ go install github.com/santiagolertora/blc-perf-analyzer/cmd/blc-perf-analyzer@la
 ### Basic Syntax
 
 ```bash
-blc-perf-analyzer --process <name> [flags]
-# or
-blc-perf-analyzer --pid <number> [flags]
+blc-perf-analyzer [command] [flags]
 ```
+
+### Commands
+
+- `blc-perf-analyzer` - Capture and analyze CPU profile
+- `blc-perf-analyzer compare <before> <after>` - Compare two profiling runs
+- `blc-perf-analyzer doctor` - Check system configuration and permissions
 
 ### Flags
 
@@ -407,7 +411,7 @@ Contributions are welcome! Please follow these guidelines:
 
 - Linux-only (no macOS/Windows support)
 - Large captures (>1GB) may be slow to parse
-- Root/sudo required for capture (use `CAP_PERFMON` for non-root profiling - see future releases)
+- Root/sudo required for capture unless `CAP_PERFMON` is granted (see Advanced Configuration above)
 
 ---
 

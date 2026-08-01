@@ -123,7 +123,7 @@ func TestGenerateSummaryText(t *testing.T) {
 		{Name: "function_c", Percentage: 10.1, TotalSamples: 101},
 	}
 
-	text := generateSummaryText(summary, topFunctions)
+	text := generateSummaryText(summary, topFunctions, "ubuntu")
 
 	// Check that text contains expected elements
 	if text == "" {
@@ -380,7 +380,7 @@ func BenchmarkGenerateSummaryText(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = generateSummaryText(summary, topFunctions)
+		_ = generateSummaryText(summary, topFunctions, "ubuntu")
 	}
 }
 
